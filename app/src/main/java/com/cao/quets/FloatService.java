@@ -24,6 +24,7 @@ public class FloatService extends Service {
     private View floatView;
     private WindowManager.LayoutParams params;
     private boolean isRunning = false;
+    private boolean fastMode = true;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -72,17 +73,31 @@ public class FloatService extends Service {
             layout.setPadding(20, 20, 20, 20);
 
             TextView title = new TextView(this);
-            title.setText("CAOQUET");
+            title.setText("CAOQUET - NHANH");
             title.setTextColor(0xFFFFFFFF);
             title.setTextSize(16);
             title.setGravity(Gravity.CENTER);
             layout.addView(title);
 
             TextView status = new TextView(this);
-            status.setText("Dang tat - Chua bat Accessibility");
+            status.setText("Dang tat");
             status.setTextColor(0xFFFFFFFF);
             status.setGravity(Gravity.CENTER);
             layout.addView(status);
+
+            Button btnMode = new Button(this);
+            btnMode.setText("Che do: NHANH (an ngay)");
+            btnMode.setOnClickListener(v -> {
+                fastMode = !fastMode;
+                if (fastMode) {
+                    btnMode.setText("Che do: NHANH (an ngay)");
+                    if (CaoQuetAccessibilityService.isEnabled()) CaoQuetAccessibilityService.instance.setFastMode(true);
+                } else {
+                    btnMode.setText("Che do: CHUAN (check nguoi)");
+                    if (CaoQuetAccessibilityService.isEnabled()) CaoQuetAccessibilityService.instance.setFastMode(false);
+                }
+            });
+            layout.addView(btnMode);
 
             Button btnToggle = new Button(this);
             btnToggle.setText("Bat quet + an");
@@ -97,7 +112,8 @@ public class FloatService extends Service {
                 if (!isRunning) {
                     isRunning = true;
                     btnToggle.setText("Tat quet");
-                    status.setText("Dang quet - Thay nguoi la an");
+                    status.setText("Dang quet 80ms - Doan truoc");
+                    CaoQuetAccessibilityService.instance.setFastMode(fastMode);
                     CaoQuetAccessibilityService.instance.startScan();
                 } else {
                     isRunning = false;
@@ -126,7 +142,7 @@ public class FloatService extends Service {
                 type = WindowManager.LayoutParams.TYPE_PHONE;
             }
             params = new WindowManager.LayoutParams(
-                    460,
+                    480,
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     type,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
