@@ -14,6 +14,7 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
     private static final int SCAN_INTERVAL = 8;
     private static final int TAP_COOLDOWN = 30;
     private static final int GESTURE_DURATION = 5;
+    private static final int MIN_ORANGE = 3;
     private static final int MIN_CHANGED = 2;
     private static final int COLOR_DIFF = 15;
     private static final int SW = 160;
@@ -21,10 +22,6 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
     private static final int COLS = 10;
     private static final int ROWS = 5;
     private static final int CELLS = 50;
-    public static volatile int debugChanged = 0;
-    public static volatile int debugBest = 0;
-    public static volatile int debugActive = 0;
-    public static volatile String debugReason = "cho";
 
     private Handler handler = new Handler(Looper.getMainLooper());
     private PersonChecker personChecker;
@@ -39,7 +36,8 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
     private int[] curBuf = new int[SW * SH];
     private int[] prevBuf = new int[SW * SH];
     private boolean hasPrev = false;
-    private int[] cellCount = new int[CELLS];
+    private int[] orangeCount = new int[CELLS];
+    private int[] motionCount = new int[CELLS];
 
     @Override
     public void onCreate() {
@@ -80,7 +78,6 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
         prevFrameH = -1;
         lastTapX = -1;
         lastTapY = -1;
-        debugReason = "bat dau";
         scheduleNext();
     }
 
@@ -112,33 +109,24 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
                         if (bmp != null) {
                             int realW = bmp.getWidth();
                             int realH = bmp.getHeight();
-                            if (realW <= 0 || realH <= 0) {
-                                debugReason = "anh rong";
-                            } else {
-                                Bitmap small = Bitmap.createScaledBitmap(bmp, SW, SH, false);
-                                bmp.recycle();
-                                onFrame(small, realW, realH);
-                                small.recycle();
-                            }
-                        } else {
-                            debugReason = "bmp null";
+                            Bitmap small = Bitmap.createScaledBitmap(bmp, SW, SH, false);
+                            bmp.recycle();
+                            onFrame(small, realW, realH);
+                            small.recycle();
                         }
                         result.getHardwareBuffer().close();
                     } catch (Exception e) {
-                        debugReason = "loi shot:" + e.getMessage();
                     }
                     if (scanning) scheduleNext();
                 }
                 @Override
                 public void onFailure(int errorCode) {
                     isTakingShot = false;
-                    debugReason = "shot fail:" + errorCode;
                     if (scanning) scheduleNext();
                 }
             });
         } catch (Exception e) {
             isTakingShot = false;
-            debugReason = "loi take:" + e.getMessage();
             if (scanning) scheduleNext();
         }
     }
@@ -154,50 +142,64 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
             if (!hasPrev) {
                 System.arraycopy(curBuf, 0, prevBuf, 0, SW * SH);
                 hasPrev = true;
-                debugReason = "frame dau";
                 return;
             }
-            for (int i = 0; i < CELLS; i++) cellCount[i] = 0;
-            int changedTotal = 0;
-            for (int y = 0; y < SH; y += 2) {
+            for (int i = 0; i < CELLS; i++) {
+                orangeCount[i] = 0;
+                motionCount[i] = 0;
+            }
+            int orangeTotal = 0;
+            int motionTotal = 0;
+            int yStart = SH * 20 / 100;
+            int yEnd = SH * 78 / 100;
+            int xStart = SW * 12 / 100;
+            int xEnd = SW * 88 / 100;
+            for (int y = yStart; y < yEnd; y += 2) {
                 int rowBase = y * SW;
                 int cellRow = y * ROWS / SH;
-                for (int x = 0; x < SW; x += 2) {
+                for (int x = xStart; x < xEnd; x += 2) {
                     int idx = rowBase + x;
                     int c1 = curBuf[idx];
+                    int r = (c1 >> 16) & 255;
+                    int g = (c1 >> 8) & 255;
+                    int b = c1 & 255;
+                    int cell = cellRow * COLS + (x * COLS / SW);
+                    if (r > 170 && g >= 60 && g <= 180 && b < 110 && (r - g) > 50 && (r - b) > 80) {
+                        orangeCount[cell]++;
+                        orangeTotal++;
+                    }
                     int c2 = prevBuf[idx];
                     int dr = ((c1 >> 16) & 255) - ((c2 >> 16) & 255);
                     if (dr < 0) dr = -dr;
                     int dg = ((c1 >> 8) & 255) - ((c2 >> 8) & 255);
                     if (dg < 0) dg = -dg;
-                    if (dr + dg <= COLOR_DIFF) continue;
-                    changedTotal++;
-                    int cell = cellRow * COLS + (x * COLS / SW);
-                    cellCount[cell]++;
+                    if (dr + dg > COLOR_DIFF) {
+                        motionCount[cell]++;
+                        motionTotal++;
+                    }
                 }
             }
             System.arraycopy(curBuf, 0, prevBuf, 0, SW * SH);
-            debugChanged = changedTotal;
-            if (changedTotal < MIN_CHANGED) {
-                debugReason = "doi it:" + changedTotal;
-                return;
-            }
             int bestCell = -1;
             int bestCount = 0;
-            int activeCells = 0;
-            for (int i = 0; i < CELLS; i++) {
-                int c = cellCount[i];
-                if (c >= 2) activeCells++;
-                if (c > bestCount) {
-                    bestCount = c;
-                    bestCell = i;
+            boolean useOrange = orangeTotal >= MIN_ORANGE;
+            if (useOrange) {
+                for (int i = 0; i < CELLS; i++) {
+                    if (orangeCount[i] > bestCount) {
+                        bestCount = orangeCount[i];
+                        bestCell = i;
+                    }
                 }
-            }
-            debugBest = bestCount;
-            debugActive = activeCells;
-            if (bestCell < 0 || bestCount < MIN_CHANGED) {
-                debugReason = "ko co o tot";
-                return;
+                if (bestCount < MIN_ORANGE) return;
+            } else {
+                if (motionTotal < MIN_CHANGED) return;
+                for (int i = 0; i < CELLS; i++) {
+                    if (motionCount[i] > bestCount) {
+                        bestCount = motionCount[i];
+                        bestCell = i;
+                    }
+                }
+                if (bestCell < 0 || bestCount < MIN_CHANGED) return;
             }
             int cellCol = bestCell % COLS;
             int cellRow = bestCell / COLS;
@@ -206,33 +208,12 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
             tapX = tapX * prevFrameW / SW;
             tapY = tapY * prevFrameH / SH;
             long now = System.currentTimeMillis();
-            if (Math.abs(tapX - lastTapX) < 30 && Math.abs(tapY - lastTapY) < 30 && now - lastTapTime < TAP_COOLDOWN) {
-                debugReason = "trung cooldown";
-                return;
-            }
-            if (!fastMode) {
-                int sx = tapX * SW / prevFrameW;
-                int sy = tapY * SH / prevFrameH;
-                int cropX = Math.max(0, sx - 40);
-                int cropY = Math.max(0, sy - 40);
-                int cropW = Math.min(SW - cropX, 80);
-                int cropH = Math.min(SH - cropY, 80);
-                if (cropW <= 0 || cropH <= 0) return;
-                Bitmap crop = Bitmap.createBitmap(small, cropX, cropY, cropW, cropH);
-                boolean ok = personChecker.isPerson(crop);
-                crop.recycle();
-                if (!ok) {
-                    debugReason = "model chan";
-                    return;
-                }
-            }
+            if (Math.abs(tapX - lastTapX) < 30 && Math.abs(tapY - lastTapY) < 30 && now - lastTapTime < TAP_COOLDOWN) return;
             lastTapX = tapX;
             lastTapY = tapY;
             lastTapTime = now;
-            debugReason = "AN " + tapX + "," + tapY + " doi:" + changedTotal;
             tap(tapX, tapY);
         } catch (Exception e) {
-            debugReason = "loi frame:" + e.getMessage();
         }
     }
 
@@ -244,7 +225,6 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
             builder.addStroke(new GestureDescription.StrokeDescription(path, 0, GESTURE_DURATION));
             dispatchGesture(builder.build(), null, null);
         } catch (Exception e) {
-            debugReason = "loi tap:" + e.getMessage();
         }
     }
 }
