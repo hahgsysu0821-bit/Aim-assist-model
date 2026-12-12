@@ -3,6 +3,7 @@ package com.cao.quets;
 import android.content.Context;
 import android.graphics.Bitmap;
 import java.util.List;
+import org.tensorflow.lite.support.image.TensorImage;
 import org.tensorflow.lite.task.vision.detector.Detection;
 import org.tensorflow.lite.task.vision.detector.ObjectDetector;
 
@@ -23,7 +24,8 @@ public class PersonChecker {
             return true;
         }
         try {
-            List<Detection> results = detector.detect(crop);
+            TensorImage image = TensorImage.fromBitmap(crop);
+            List<Detection> results = detector.detect(image);
             for (Detection d : results) {
                 if (d.getCategories() != null && !d.getCategories().isEmpty()) {
                     String label = d.getCategories().get(0).getLabel();
