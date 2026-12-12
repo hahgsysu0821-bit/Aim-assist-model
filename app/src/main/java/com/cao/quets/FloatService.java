@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.os.Build;
 import android.os.IBinder;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -15,6 +16,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.core.app.NotificationCompat;
 
 public class FloatService extends Service {
@@ -60,7 +62,7 @@ public class FloatService extends Service {
         try {
             windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
             if (windowManager == null) return;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(this)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
                 stopSelf();
                 return;
             }
@@ -77,22 +79,31 @@ public class FloatService extends Service {
             layout.addView(title);
 
             TextView status = new TextView(this);
-            status.setText("Dang tat");
+            status.setText("Dang tat - Chua bat Accessibility");
             status.setTextColor(0xFFFFFFFF);
             status.setGravity(Gravity.CENTER);
             layout.addView(status);
 
             Button btnToggle = new Button(this);
-            btnToggle.setText("Bat");
+            btnToggle.setText("Bat quet + an");
             btnToggle.setOnClickListener(v -> {
+                if (!CaoQuetAccessibilityService.isEnabled()) {
+                    Toast.makeText(this, "Bat Accessibility cho CaoQuet truoc", Toast.LENGTH_LONG).show();
+                    Intent it = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                    it.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(it);
+                    return;
+                }
                 if (!isRunning) {
                     isRunning = true;
-                    btnToggle.setText("Tat");
-                    status.setText("Dang quet");
+                    btnToggle.setText("Tat quet");
+                    status.setText("Dang quet - Thay nguoi la an");
+                    CaoQuetAccessibilityService.instance.startScan();
                 } else {
                     isRunning = false;
-                    btnToggle.setText("Bat");
+                    btnToggle.setText("Bat quet + an");
                     status.setText("Dang tat");
+                    CaoQuetAccessibilityService.instance.stopScan();
                 }
             });
             layout.addView(btnToggle);
@@ -100,6 +111,9 @@ public class FloatService extends Service {
             Button btnClose = new Button(this);
             btnClose.setText("Dong");
             btnClose.setOnClickListener(v -> {
+                if (isRunning && CaoQuetAccessibilityService.isEnabled()) {
+                    CaoQuetAccessibilityService.instance.stopScan();
+                }
                 removeFloatMenu();
                 stopSelf();
             });
@@ -112,7 +126,7 @@ public class FloatService extends Service {
                 type = WindowManager.LayoutParams.TYPE_PHONE;
             }
             params = new WindowManager.LayoutParams(
-                    420,
+                    460,
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     type,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
@@ -127,7 +141,6 @@ public class FloatService extends Service {
                 private int downX;
                 private int downY;
                 private long downTime;
-
                 @Override
                 public boolean onTouch(View v, MotionEvent event) {
                     switch (event.getAction()) {
