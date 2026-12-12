@@ -11,6 +11,14 @@ import android.view.Display;
 
 public class CaoQuetAccessibilityService extends AccessibilityService {
     public static CaoQuetAccessibilityService instance;
+    private static final int SCAN_INTERVAL = 10;
+    private static final int TAP_COOLDOWN = 1;
+    private static final int GESTURE_DURATION = 10;
+    private static final int MIN_CHANGED = 12;
+    private static final int COLOR_DIFF = 70;
+    private static final int CAMERA_CELLS = 7;
+    private static final int CAMERA_IGNORE_MS = 300;
+
     private Handler handler = new Handler(Looper.getMainLooper());
     private PersonChecker personChecker;
     private Bitmap prevSmall;
@@ -19,14 +27,11 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
     private int lastTapX = -1;
     private int lastTapY = -1;
     private long lastTapTime = 0;
-    private int prevCenterX = -1;
-    private int prevCenterY = -1;
-    private int prevVelX = 0;
-    private int prevVelY = 0;
     private boolean fastMode = true;
     private int prevFrameW = -1;
     private int prevFrameH = -1;
     private long ignoreUntil = 0;
+    private boolean isTakingShot = false;
 
     @Override
     public void onCreate() {
@@ -40,8 +45,6 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             ignoreUntil = System.currentTimeMillis() + 600;
             prevSmall = null;
-            prevCenterX = -1;
-            prevCenterY = -1;
         }
     }
 
@@ -69,16 +72,16 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
         if (scanning) return;
         scanning = true;
         prevSmall = null;
-        prevCenterX = -1;
-        prevCenterY = -1;
         prevFrameW = -1;
         prevFrameH = -1;
+        lastTapX = -1;
+        lastTapY = -1;
         scanRunnable = new Runnable() {
             @Override
             public void run() {
                 if (!scanning) return;
-                takeShot();
-                handler.postDelayed(this, 60);
+                if (!isTakingShot) takeShot();
+                handler.postDelayed(this, SCAN_INTERVAL);
             }
         };
         handler.post(scanRunnable);
@@ -91,9 +94,11 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
 
     private void takeShot() {
         try {
+            isTakingShot = true;
             takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
                 @Override
                 public void onSuccess(ScreenshotResult result) {
+                    isTakingShot = false;
                     try {
                         Bitmap bmp = Bitmap.wrapHardwareBuffer(result.getHardwareBuffer(), result.getColorSpace());
                         if (bmp != null) {
@@ -107,9 +112,11 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
                 }
                 @Override
                 public void onFailure(int errorCode) {
+                    isTakingShot = false;
                 }
             });
         } catch (Exception e) {
+            isTakingShot = false;
         }
     }
 
@@ -126,8 +133,6 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
                     prevSmall.recycle();
                     prevSmall = null;
                 }
-                prevCenterX = -1;
-                prevCenterY = -1;
                 ignoreUntil = System.currentTimeMillis() + 600;
                 frame.recycle();
                 return;
@@ -166,7 +171,7 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
                     int cy = Math.min(rows - 1, y * rows / h);
                     int cx = Math.min(cols - 1, x * cols / w);
                     cellTotal[cy][cx]++;
-                    if (dr + dg + db > 70) {
+                    if (dr + dg + db > COLOR_DIFF) {
                         changed++;
                         cellChanged[cy][cx]++;
                         if (x < minX) minX = x;
@@ -178,14 +183,12 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
             }
             prevSmall.recycle();
             prevSmall = small;
-            if (changed < 12 || maxX < 0) {
+            if (changed < MIN_CHANGED || maxX < 0) {
                 frame.recycle();
                 return;
             }
             int total = w * h;
             if (changed > total * 0.45) {
-                prevCenterX = -1;
-                prevCenterY = -1;
                 ignoreUntil = System.currentTimeMillis() + 500;
                 frame.recycle();
                 return;
@@ -198,28 +201,24 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
                     }
                 }
             }
-            if (activeCells >= 7) {
-                prevCenterX = -1;
-                prevCenterY = -1;
-                ignoreUntil = System.currentTimeMillis() + 300;
+            if (activeCells >= CAMERA_CELLS) {
+                ignoreUntil = System.currentTimeMillis() + CAMERA_IGNORE_MS;
                 frame.recycle();
                 return;
             }
             int boxW = maxX - minX + 1;
             int boxH = maxY - minY + 1;
             if (boxW > w * 0.8 && boxH > h * 0.8) {
-                prevCenterX = -1;
-                prevCenterY = -1;
                 ignoreUntil = System.currentTimeMillis() + 500;
                 frame.recycle();
                 return;
             }
             float scaleX = (float) frame.getWidth() / w;
             float scaleY = (float) frame.getHeight() / h;
-            int cropX = Math.max(0, (int) (minX * scaleX) - 20);
-            int cropY = Math.max(0, (int) (minY * scaleY) - 20);
-            int cropW = Math.min(frame.getWidth() - cropX, (int) ((maxX - minX + 1) * scaleX) + 40);
-            int cropH = Math.min(frame.getHeight() - cropY, (int) ((maxY - minY + 1) * scaleY) + 40);
+            int cropX = Math.max(0, (int) (minX * scaleX) - 10);
+            int cropY = Math.max(0, (int) (minY * scaleY) - 10);
+            int cropW = Math.min(frame.getWidth() - cropX, (int) ((maxX - minX + 1) * scaleX) + 20);
+            int cropH = Math.min(frame.getHeight() - cropY, (int) ((maxY - minY + 1) * scaleY) + 20);
             if (cropW <= 0 || cropH <= 0) {
                 frame.recycle();
                 return;
@@ -228,49 +227,28 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
                 frame.recycle();
                 return;
             }
-            int centerX = cropX + cropW / 2;
-            int centerY = cropY + cropH / 2;
-            int velX = 0;
-            int velY = 0;
-            if (prevCenterX != -1) {
-                velX = centerX - prevCenterX;
-                velY = centerY - prevCenterY;
-                velX = (velX + prevVelX) / 2;
-                velY = (velY + prevVelY) / 2;
-            }
-            prevCenterX = centerX;
-            prevCenterY = centerY;
-            prevVelX = velX;
-            prevVelY = velY;
-            int predictX = centerX + (int) (velX * 1.8f);
-            int predictY = centerY + (int) (velY * 1.8f);
-            predictX = Math.max(0, Math.min(frame.getWidth() - 1, predictX));
-            predictY = Math.max(0, Math.min(frame.getHeight() - 1, predictY));
+            int tapX = cropX + cropW / 2;
+            int tapY = cropY + cropH / 2;
             long now = System.currentTimeMillis();
-            if (Math.abs(predictX - lastTapX) < 30 && Math.abs(predictY - lastTapY) < 30 && now - lastTapTime < 200) {
+            if (Math.abs(tapX - lastTapX) < 15 && Math.abs(tapY - lastTapY) < 15 && now - lastTapTime < TAP_COOLDOWN) {
                 frame.recycle();
                 return;
             }
-            boolean shouldTap = false;
+            boolean shouldTap;
             if (fastMode) {
-                if (cropW < 80 && cropH < 80) {
-                    shouldTap = true;
-                } else {
-                    Bitmap crop = Bitmap.createBitmap(frame, cropX, cropY, cropW, cropH);
-                    shouldTap = personChecker.isPersonFast(crop);
-                    crop.recycle();
-                }
+                shouldTap = true;
+                frame.recycle();
             } else {
                 Bitmap crop = Bitmap.createBitmap(frame, cropX, cropY, cropW, cropH);
+                frame.recycle();
                 shouldTap = personChecker.isPerson(crop);
                 crop.recycle();
             }
-            frame.recycle();
             if (shouldTap) {
-                lastTapX = predictX;
-                lastTapY = predictY;
+                lastTapX = tapX;
+                lastTapY = tapY;
                 lastTapTime = now;
-                tap(predictX, predictY);
+                tap(tapX, tapY);
             }
         } catch (Exception e) {
         }
@@ -281,7 +259,7 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
             Path path = new Path();
             path.moveTo(x, y);
             GestureDescription.Builder builder = new GestureDescription.Builder();
-            builder.addStroke(new GestureDescription.StrokeDescription(path, 0, 30));
+            builder.addStroke(new GestureDescription.StrokeDescription(path, 0, GESTURE_DURATION));
             dispatchGesture(builder.build(), null, null);
         } catch (Exception e) {
         }
