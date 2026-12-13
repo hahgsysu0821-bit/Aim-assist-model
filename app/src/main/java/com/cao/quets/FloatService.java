@@ -112,7 +112,7 @@ public class FloatService extends Service {
                 if (!isRunning) {
                     isRunning = true;
                     btnToggle.setText("Tat quet");
-                    status.setText("Dang quet 80ms - Doan truoc");
+                    status.setText("Dang quet - An ngay, khong doan truoc");
                     CaoQuetAccessibilityService.instance.setFastMode(fastMode);
                     CaoQuetAccessibilityService.instance.startScan();
                 } else {
