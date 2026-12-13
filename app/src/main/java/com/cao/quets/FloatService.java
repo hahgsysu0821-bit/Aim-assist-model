@@ -24,6 +24,7 @@ public class FloatService extends Service {
     private View floatView;
     private WindowManager.LayoutParams params;
     private boolean isRunning = false;
+    public static android.widget.TextView statusView;
     private boolean fastMode = true;
 
     @Override
@@ -80,6 +81,7 @@ public class FloatService extends Service {
             layout.addView(title);
 
             TextView status = new TextView(this);
+            statusView = status;
             status.setText("Dang tat");
             status.setTextColor(0xFFFFFFFF);
             status.setGravity(Gravity.CENTER);
@@ -198,6 +200,9 @@ public class FloatService extends Service {
             stopSelf();
         }
     }
+
+    public static void setStatus(String s) {
+        try { if (statusView != null) statusView.post(new Runnable() { @Override public void run() { statusView.setText(s); } }); } catch (Exception e) {} }
 
     private void removeFloatMenu() {
         try {
