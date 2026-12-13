@@ -9,6 +9,7 @@ import android.graphics.Point;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.view.Display;
+import android.view.Surface;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 
@@ -156,8 +157,8 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
                             boolean dispLand = dispW > dispH;
                             if (shotLand != dispLand) {
                                 Matrix m = new Matrix();
-                                if (rot == Display.ROTATION_90) m.postRotate(90);
-                                else if (rot == Display.ROTATION_270) m.postRotate(270);
+                                if (rot == Surface.ROTATION_90) m.postRotate(90);
+                                else if (rot == Surface.ROTATION_270) m.postRotate(270);
                                 else m.postRotate(90);
                                 Bitmap rotated = Bitmap.createBitmap(bmp, 0, 0, shotW, shotH, m, false);
                                 src = rotated;
@@ -206,7 +207,6 @@ public class CaoQuetAccessibilityService extends AccessibilityService {
             prevFrameH = realH;
             small.getPixels(curBuf, 0, SW, 0, 0, SW, SH);
             if (!hasPrev) {
-                if (orangeTotal == 0 && motionTotal == 0) { try { FloatService.setStatus("Dang quet... 0 cam, 0 dong"); } catch (Exception e) {} }
             int[] tmp = prevBuf;
                 prevBuf = curBuf;
                 curBuf = tmp;
