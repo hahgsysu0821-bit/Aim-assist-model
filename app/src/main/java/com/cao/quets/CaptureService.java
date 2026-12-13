@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.ImageFormat;
+import android.graphics.PixelFormat;
 import android.graphics.Point;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
@@ -93,7 +94,7 @@ public class CaptureService extends Service {
             bgThread = new HandlerThread("capture-bg");
             bgThread.start();
             bgHandler = new Handler(bgThread.getLooper());
-            imageReader = ImageReader.newInstance(vw, vh, ImageFormat.RGBA_8888, 2);
+            imageReader = ImageReader.newInstance(vw, vh, PixelFormat.RGBA_8888, 2);
             imageReader.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener() {
                 @Override
                 public void onImageAvailable(ImageReader reader) {
